@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance Tracker</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.0/papaparse.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            max-width: 100%;
+            overflow-x: auto;
+        }
+        
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 24px;
+        }
+        
+        .controls {
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        
+        button {
+            padding: 10px 20px;
+            background: #4285f4;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        button:hover {
+            background: #3367d6;
+        }
+        
+        .table-wrapper {
+            overflow-x: auto;
+            margin-top: 20px;
+        }
+        
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            min-width: 800px;
+            background: white;
+        }
+        
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: center;
+            font-size: 13px;
+        }
+        
+        th {
+            background: #f4b400;
+            color: #333;
+            font-weight: bold;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        
+        .name-cell {
+            text-align: right;
+            font-weight: 500;
+            background: #fff;
+            min-width: 150px;
+        }
+        
+        .year-cell {
+            background: #f8f9fa;
+            font-weight: 500;
+        }
+        
+        .attendance-cell {
+            cursor: pointer;
+            min-width: 80px;
+            background: white;
+        }
+        
+        .attendance-cell:hover {
+            background: #f0f0f0;
+        }
+        
+        .present {
+            background: #d4edda !important;
+            color: #155724;
+        }
+        
+        .absent {
+            background: #f8d7da !important;
+            color: #721c24;
+        }
+        
+        .year-header {
+            background: #34a853 !important;
+            color: white;
+        }
+        
+        .info {
+            text-align: center;
+            margin-top: 20px;
+            color: #666;
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>سجل الحضور - أكتوبر 2025 إلى سبتمبر 2026</h1>
+        
+        <div class="controls">
+            <label for="monthSelect" style="font-weight: bold; margin-left: 10px;">اختر الشهر:</label>
+            <select id="monthSelect" onchange="filterByMonth()" style="padding: 8px; font-size: 14px; border-radius: 4px; border: 1px solid #ddd;">
+                <option value="all">جميع الشهور</option>
+            </select>
+            <button onclick="downloadCSV()">تحميل CSV</button>
+            <button onclick="clearAll()">مسح الكل</button>
+            <button onclick="markAllPresent()">تحديد الكل حاضر</button>
+        </div>
+        
+        <div class="table-wrapper">
+            <table id="attendanceTable">
+                <thead>
+                    <tr id="headerRow">
+                        <th class="year-header">السنة</th>
+                        <th class="year-header">الاسم</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody">
+                </tbody>
+            </table>
+        </div>
+        
+        <div class="info">
+            <p>انقر على الخلايا لتبديل الحضور: أبيض = غير محدد، أخضر = حاضر، أحمر = غائب</p>
+        </div>
+    </div>
+
+    <script>
+        // Generate all Thursdays from October 2025 to September 2026
+        function getThursdays() {
+            const thursdays = [];
+            const start = new Date(2025, 9, 2); // October 2, 2025 (first Thursday)
+            const end = new Date(2026, 8, 30); // September 30, 2026
+            
+            let current = start;
+            
+            while (current <= end) {
+                thursdays.push(new Date(current));
+                current.setDate(current.getDate() + 7);
+            }
+            
+            return thursdays;
+        }
+        
+        // Format date as DD/MM
+        function formatDate(date) {
+            const day = String(date.getDate()).padStart(2, '0');
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            return `${day}/${month}`;
+        }
+        
+        // Students data
+        const students = [
+            // Year 6 students (corrected)
+            { name: "مادونا جرجس", year: 6 },
+            { name: "كارين سامي", year: 6 },
+            { name: "ملك روماني", year: 6 },
+            { name: "يوستينا اشرف", year: 6 },
+            { name: "مرفت شحراوي", year: 6 },
+            { name: "مارتينا عماد", year: 6 },
+            { name: "كرمينا ميلاد", year: 6 },
+            { name: "ايلاريا راجي", year: 6 },
+            
+            // Year 5 students (from your photo)
+            { name: "جومانا مجدي", year: 5 },
+            { name: "فيرنا عماد", year: 5 },
+            { name: "شيري اشرف", year: 5 },
+            { name: "ماري اشرف", year: 5 },
+            { name: "مارفي اسحق", year: 5 },
+            { name: "مارتينا مقار يوسف", year: 5 },
+            { name: "مريم ناصر", year: 5 },
+            { name: "ميرولا ابراهيم", year: 5 },
+            { name: "بسنت نادي", year: 5 },
+            { name: "كارين شنودة", year: 5 },
+            { name: "ماريا نسيم", year: 5 },
+            { name: "جاكلين عيد", year: 5 },
+            { name: "جومانا وائل", year: 5 },
+            { name: "باتول روماني", year: 5 }
+        ];
+        
+        const thursdays = getThursdays();
+        const attendanceData = {};
+        let currentFilter = 'all';
+        
+        // Initialize attendance data
+        students.forEach((student, index) => {
+            attendanceData[index] = {};
+        });
+        
+        // Get unique months from thursdays
+        function getMonths() {
+            const months = [];
+            const monthNames = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 
+                              'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+            
+            thursdays.forEach(date => {
+                const monthYear = `${date.getFullYear()}-${date.getMonth()}`;
+                if (!months.find(m => m.key === monthYear)) {
+                    months.push({
+                        key: monthYear,
+                        label: `${monthNames[date.getMonth()]} ${date.getFullYear()}`,
+                        month: date.getMonth(),
+                        year: date.getFullYear()
+                    });
+                }
+            });
+            
+            return months;
+        }
+        
+        // Populate month dropdown
+        function populateMonthDropdown() {
+            const select = document.getElementById('monthSelect');
+            const months = getMonths();
+            
+            months.forEach(month => {
+                const option = document.createElement('option');
+                option.value = month.key;
+                option.textContent = month.label;
+                select.appendChild(option);
+            });
+        }
+        
+        // Filter table by month
+        function filterByMonth() {
+            const select = document.getElementById('monthSelect');
+            currentFilter = select.value;
+            
+            // Clear and rebuild table
+            const headerRow = document.getElementById('headerRow');
+            const tableBody = document.getElementById('tableBody');
+            
+            // Clear existing content except first two headers
+            while (headerRow.children.length > 2) {
+                headerRow.removeChild(headerRow.lastChild);
+            }
+            tableBody.innerHTML = '';
+            
+            // Filter thursdays
+            let filteredThursdays = thursdays;
+            let filteredIndices = thursdays.map((_, i) => i);
+            
+            if (currentFilter !== 'all') {
+                const [year, month] = currentFilter.split('-').map(Number);
+                filteredThursdays = [];
+                filteredIndices = [];
+                
+                thursdays.forEach((date, index) => {
+                    if (date.getFullYear() === year && date.getMonth() === month) {
+                        filteredThursdays.push(date);
+                        filteredIndices.push(index);
+                    }
+                });
+            }
+            
+            // Add filtered date headers
+            filteredThursdays.forEach((date) => {
+                const th = document.createElement('th');
+                th.textContent = formatDate(date);
+                th.title = date.toLocaleDateString('ar-EG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+                headerRow.appendChild(th);
+            });
+            
+            // Add student rows with filtered dates
+            students.forEach((student, studentIndex) => {
+                const row = document.createElement('tr');
+                
+                // Year cell
+                const yearCell = document.createElement('td');
+                yearCell.className = 'year-cell';
+                yearCell.textContent = student.year;
+                row.appendChild(yearCell);
+                
+                // Name cell
+                const nameCell = document.createElement('td');
+                nameCell.className = 'name-cell';
+                nameCell.textContent = student.name;
+                row.appendChild(nameCell);
+                
+                // Attendance cells for filtered dates
+                filteredIndices.forEach((originalIndex) => {
+                    const cell = document.createElement('td');
+                    cell.className = 'attendance-cell';
+                    cell.dataset.student = studentIndex;
+                    cell.dataset.date = originalIndex;
+                    
+                    // Restore saved attendance status
+                    const status = attendanceData[studentIndex][originalIndex] || '';
+                    if (status === 'present') {
+                        cell.textContent = '✓';
+                        cell.className = 'attendance-cell present';
+                    } else if (status === 'absent') {
+                        cell.textContent = '✗';
+                        cell.className = 'attendance-cell absent';
+                    } else {
+                        cell.textContent = '';
+                    }
+                    
+                    cell.addEventListener('click', function() {
+                        toggleAttendance(this);
+                    });
+                    
+                    row.appendChild(cell);
+                });
+                
+                tableBody.appendChild(row);
+            });
+        }
+        
+        // Build table
+        function buildTable() {
+            filterByMonth();
+        }
+        
+        // Toggle attendance status
+        function toggleAttendance(cell) {
+            const studentIndex = cell.dataset.student;
+            const dateIndex = cell.dataset.date;
+            
+            let currentStatus = attendanceData[studentIndex][dateIndex] || '';
+            
+            if (currentStatus === '') {
+                currentStatus = 'present';
+                cell.textContent = '✓';
+                cell.className = 'attendance-cell present';
+            } else if (currentStatus === 'present') {
+                currentStatus = 'absent';
+                cell.textContent = '✗';
+                cell.className = 'attendance-cell absent';
+            } else {
+                currentStatus = '';
+                cell.textContent = '';
+                cell.className = 'attendance-cell';
+            }
+            
+            attendanceData[studentIndex][dateIndex] = currentStatus;
+        }
+        
+        // Download as CSV
+        function downloadCSV() {
+            let csv = 'السنة,الاسم';
+            
+            // Add date headers
+            thursdays.forEach(date => {
+                csv += ',' + formatDate(date);
+            });
+            csv += '\n';
+            
+            // Add student rows
+            students.forEach((student, studentIndex) => {
+                csv += `${student.year},${student.name}`;
+                
+                thursdays.forEach((date, dateIndex) => {
+                    const status = attendanceData[studentIndex][dateIndex] || '';
+                    const symbol = status === 'present' ? '✓' : status === 'absent' ? '✗' : '';
+                    csv += ',' + symbol;
+                });
+                csv += '\n';
+            });
+            
+            // Create download link
+            const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'attendance_tracker.csv';
+            link.click();
+        }
+        
+        // Clear all attendance
+        function clearAll() {
+            if (confirm('هل أنت متأكد من مسح جميع البيانات؟')) {
+                students.forEach((student, index) => {
+                    attendanceData[index] = {};
+                });
+                
+                document.querySelectorAll('.attendance-cell').forEach(cell => {
+                    cell.textContent = '';
+                    cell.className = 'attendance-cell';
+                });
+            }
+        }
+        
+        // Mark all present for today
+        function markAllPresent() {
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            
+            let closestIndex = -1;
+            let minDiff = Infinity;
+            
+            thursdays.forEach((date, index) => {
+                const diff = Math.abs(date - today);
+                if (diff < minDiff) {
+                    minDiff = diff;
+                    closestIndex = index;
+                }
+            });
+            
+            if (closestIndex >= 0) {
+                document.querySelectorAll(`.attendance-cell[data-date="${closestIndex}"]`).forEach(cell => {
+                    const studentIndex = cell.dataset.student;
+                    attendanceData[studentIndex][closestIndex] = 'present';
+                    cell.textContent = '✓';
+                    cell.className = 'attendance-cell present';
+                });
+            }
+        }
+        
+        // Initialize table on load
+        populateMonthDropdown();
+        buildTable();
+    </script>
+</body>
+</html>
